@@ -7,12 +7,22 @@ cd "$PROJECT_DIR"
 echo "=== MediCare System Startup ==="
 echo "Working directory: $(pwd)"
 
+# Check if PostgreSQL is running
+if ! pg_isready -h localhost > /dev/null 2>&1; then
+    echo "Starting PostgreSQL..."
+    cd /home/cus/Projects/MediCare-Stable-Krzysztof-Witkowski && docker compose up -d db
+fi
+
 # Load environment variables if not already set
 if [ -f .env ]; then
     export $(cat .env | grep -v '^#' | xargs)
 else
     echo "Warning: No .env file found. Using default values."
 fi
+
+# Install MediCareApi dependencies
+echo "Installing MediCareApi packages..."
+cd /home/cus/Projects/MediCare-Stable-Krzysztof-Witkowski && pip install -r MediCareApi/requirements.txt --break-system-packages
 
 # Function to stop the system
 stop_system() {
@@ -23,7 +33,7 @@ stop_system() {
     echo "Stopping backend container..."
     cd /home/cus/Projects/MediCare-Stable-Krzysztof-Witkowski && docker stop mediCare_backend || true
     
-    # Stop database service  
+    # Stop database service  \
     echo "Stopping database container..."
     cd /home/cus/Projects/MediCare-Stable-Krzysztof-Witkowski && docker stop szpital_postgres || true
     
@@ -41,7 +51,7 @@ start_system() {
     
     # Wait for DB to be ready
     echo "Waiting for database to be healthy..."
-    timeout 30 bash -c "while ! nc -z -q1 db 5432; do sleep 2; done" || echo "Database may not be fully ready."
+    timeout 30 bash -c "while ! pg_isready -h localhost > /dev/null 2>&1; do sleep 2; done" || echo "⚠ Database health check incomplete, proceeding anyway."
     
     # Start backend service
     echo "Starting MediCare backend..."
@@ -81,6 +91,13 @@ case "${1:-}" in
         else
             echo "No MediCare containers found."
             echo "Use 'bash run.sh start' to start the system."
+        fi
+        
+        # Check PostgreSQL connection
+        if pg_isready -h localhost > /dev/null 2>&1; then
+            echo "✓ PostgreSQL is accessible"
+        else
+            echo "⚠ PostgreSQL may not be running or not responding"
         fi
         ;;
     *)
