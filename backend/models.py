@@ -75,11 +75,12 @@ class Appointment(Base):
     __tablename__ = "appointments"
     
     id = Column(Integer, primary_key=True)
-    patient_id = Column(Integer, ForeignKey("patients.pesel"), nullable=False)
+    patient_id = Column(Integer, ForeignKey("users.pesel"), nullable=False)
     hospital_id = Column(Integer, ForeignKey("hospitals.id"), nullable=False)
-    doctor_id = Column(Integer, nullable=True)
-    date = Column(DateTime, nullable=False)
-    status = Column(String(20), nullable=False)
+    referral_id = Column(Integer, nullable=True)
+    specialty_id = Column(Integer, ForeignKey("specialties.id"), nullable=False)
+    start_date = Column(DateTime, nullable=False)
+    status_id = Column(Integer, ForeignKey("statuses.id"), nullable=False)
     
     def __repr__(self):
         return f"<Appointment(id={self.id}, patient='{self.patient_name}', hospital='{self.hospital_name}')>"
