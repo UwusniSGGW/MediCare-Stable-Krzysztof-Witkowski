@@ -2,6 +2,8 @@ using MedirCareApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddControllers();
+
 // Configure database connection (will be provided via environment variable)
 string connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") 
     ?? "";
