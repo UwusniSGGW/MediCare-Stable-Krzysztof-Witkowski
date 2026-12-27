@@ -1,3 +1,14 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY MediCareApi/ ./MediCareApi/
+RUN dotnet publish MediCareApi -c Release -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "MediCareApi.dll"]
 FROM python:3.12-slim-bookworm AS base
 
 WORKDIR /app

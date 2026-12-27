@@ -1,132 +1,134 @@
-// Controller: Appointment Operations (search, reservation)
-using MedirCareApi.Models;
 using Microsoft.AspNetCore.Mvc;
-using System.Data.SqlClient;
+using Npgsql;
+using MediCareApi;
+using MediCareApi.Models;
+using Status = MediCareApi.Models.StatusCode;
 
 [ApiController]
 [Route("api/appointments")]
 public class AppointmentsController : ControllerBase
 {
-    private readonly string _connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") 
-        ?? "postgresql://szpital_user:***@db:5432/szpital_db";
-    
+    // GET /api/appointments/search?auth-key=...&lokalizacja=Ursynów&data_od=...&data_do=...&nr_skier=...
+    // Zwraca wolne terminy posortowane rosnąco po dacie (najbliższe pierwsze).
     [HttpGet("search")]
-    public async Task<ActionResult<List<int>>> SearchAppointments([FromQuery] GetUserRequest request, 
-        [FromQuery] int page = 1, [FromQuery] int count = 20)
+    public async Task<IActionResult> Search(
+        [FromQuery(Name = "auth-key")] string? authKey,
+        [FromQuery] string? lokalizacja,
+        [FromQuery(Name = "data_od")] string? dataOd,
+        [FromQuery(Name = "data_do")] string? dataDo,
+        [FromQuery(Name = "nr_skier")] string? nrSkier)
     {
-        if (!request.AuthKey.Length > 32)
-            return StatusCode((int)StatusCode.Unknown, new { status_code = 1 });
-        
-        var connectionString = _connectionString.Replace("***", "Password@2026!");
-        using (var conn = new SqlConnection(connectionString))
-        using (var cmd = new SqlCommand(@"
-            SELECT a.id 
-            FROM appointments a 
-            JOIN users u ON a.patient_id = u.pesel
-            WHERE u.auth_key = @key
-            ORDER BY a.start_date DESC", conn))
+        await using var conn = await Db.OpenAsync();
+        int? uid = await Db.UserIdFromKeyAsync(conn, authKey);
+        if (uid == null) return Ok(new { status_code = (int)Status.Auth, message = "Niewłaściwy lub wygasły auth-key" });
+
+        DateOnly od = DateOnly.FromDateTime(DateTime.Today);
+        DateOnly do_ = od.AddDays(30);
+        if (!string.IsNullOrWhiteSpace(dataOd) && !DateOnly.TryParse(dataOd, out od))
+            return Ok(new { status_code = (int)Status.Validation, message = "data_od: format RRRR-MM-DD" });
+        if (!string.IsNullOrWhiteSpace(dataDo) && !DateOnly.TryParse(dataDo, out do_))
+            return Ok(new { status_code = (int)Status.Validation, message = "data_do: format RRRR-MM-DD" });
+
+        int? specialtyId = null;
+        if (!string.IsNullOrWhiteSpace(nrSkier))
         {
-            cmd.CommandType = CommandType.Text;
-            cmd.Parameters.AddWithValue("@key", request.AuthKey);
-            
-            await conn.OpenAsync();
-            var result = new List<int>();
-            using (var reader = await cmd.ExecuteReaderAsync())
+            string prefix = nrSkier.Trim().ToLowerInvariant();
+            prefix = prefix.Length >= 3 ? prefix[..3] : prefix;
+            if (!Db.PrefixToSpecialty.TryGetValue(prefix, out var specName))
+                return Ok(new { status_code = (int)Status.Validation, message = "Nieznany prefiks numeru skierowania" });
+            await using var sc = new NpgsqlCommand("SELECT id FROM specialties WHERE name = @s", conn);
+            sc.Parameters.AddWithValue("s", specName);
+            specialtyId = await sc.ExecuteScalarAsync() as int?;
+            if (specialtyId == null)
+                return Ok(new { status_code = (int)Status.NotFound, message = "Nieznana specjalizacja" });
+        }
+
+        await using var cmd = new NpgsqlCommand(
+            "SELECT a.id, h.name, h.address, rg.name, s.name, d.name, d.surname, a.start_date " +
+            "FROM appointments a " +
+            "JOIN hospitals h ON h.id = a.hospital_id " +
+            "JOIN regions rg ON rg.id = h.region_id " +
+            "JOIN specialties s ON s.id = a.specialty_id " +
+            "LEFT JOIN doctors d ON d.id = a.doctor_id " +
+            "JOIN statuses st ON st.id = a.status_id " +
+            "WHERE st.name = 'available' " +
+            "AND a.start_date >= @od AND a.start_date < @do " +
+            "AND (@rg = '' OR rg.name ILIKE '%' || @rg || '%') " +
+            "AND (@spec = 0 OR a.specialty_id = @spec) " +
+            "ORDER BY a.start_date ASC LIMIT 200", conn);
+        cmd.Parameters.AddWithValue("od", od.ToDateTime(TimeOnly.MinValue));
+        cmd.Parameters.AddWithValue("do", do_.AddDays(1).ToDateTime(TimeOnly.MinValue));
+        cmd.Parameters.AddWithValue("rg", (string?)lokalizacja ?? "");
+        cmd.Parameters.AddWithValue("spec", specialtyId ?? 0);
+
+        var terminy = new List<object>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            terminy.Add(new
             {
-                while (await reader.ReadAsync())
-                {
-                    result.Add((int)reader[0]);
-                }
+                id = r.GetInt32(0),
+                placowka = r.GetString(1),
+                adres = r.GetString(2),
+                lokalizacja = r.GetString(3),
+                specjalizacja = r.GetString(4),
+                lekarz = r.IsDBNull(5) ? null : $"{r.GetString(5)} {r.GetString(6)}",
+                termin = r.GetFieldValue<DateTime>(7).ToString("yyyy-MM-dd HH:mm"),
+            });
+        }
+        return Ok(new { status_code = (int)Status.Ok, terminy });
+    }
+
+    // POST /api/appointments/reserve  {auth-key, slot_id, nr_skier}
+    // Transakcyjnie: blokujemy podwójną rezerwację (status available -> booked)
+    // i oznaczamy skierowanie jako wykorzystane.
+    [HttpPost("reserve")]
+    public async Task<IActionResult> Reserve([FromBody] ReserveBody req)
+    {
+        await using var conn = await Db.OpenAsync();
+        int? uid = await Db.UserIdFromKeyAsync(conn, req.AuthKey);
+        if (uid == null) return Ok(new { status_code = (int)Status.Auth, message = "Niewłaściwy lub wygasły auth-key" });
+
+        await using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            int referralId;
+            await using (var rc = new NpgsqlCommand(
+                "SELECT id, is_used FROM referrals WHERE number = @n AND patient_id = @u FOR UPDATE", conn, tx))
+            {
+                rc.Parameters.AddWithValue("n", (req.NrSkier ?? "").Trim().ToLowerInvariant());
+                rc.Parameters.AddWithValue("u", uid.Value);
+                await using var rr = await rc.ExecuteReaderAsync();
+                if (!await rr.ReadAsync())
+                    return Ok(new { status_code = (int)Status.NotFound, message = "Zarejestruj najpierw to skierowanie" });
+                referralId = rr.GetInt32(0);
+                if (rr.GetBoolean(1))
+                    return Ok(new { status_code = (int)Status.Conflict, message = "To skierowanie zostało już wykorzystane" });
             }
+
+            await using var up = new NpgsqlCommand(
+                "UPDATE appointments SET status_id = (SELECT id FROM statuses WHERE name = 'booked'), " +
+                "referral_id = @r " +
+                "WHERE id = @slot AND status_id = (SELECT id FROM statuses WHERE name = 'available') " +
+                "AND start_date > now()", conn, tx);
+            up.Parameters.AddWithValue("r", referralId);
+            up.Parameters.AddWithValue("slot", req.SlotId);
+            int rows = await up.ExecuteNonQueryAsync();
+            if (rows == 0)
+                return Ok(new { status_code = (int)Status.Conflict, message = "Termin jest już zajęty lub był w przeszłości" });
+
+            await using var mark = new NpgsqlCommand(
+                "UPDATE referrals SET is_used = true WHERE id = @r", conn, tx);
+            mark.Parameters.AddWithValue("r", referralId);
+            await mark.ExecuteNonQueryAsync();
+
+            await tx.CommitAsync();
+            return Ok(new { status_code = (int)Status.Ok });
         }
-        
-        return Ok(new { status_code = 0, id_s = result });
-    }
-    
-    [HttpGet("{id:int}")]
-    public async Task<ActionResult> GetAppointment([FromRoute] int id, 
-        [FromQuery] GetUserRequest request)
-    {
-        if (!request.AuthKey.Length > 32)
-            return StatusCode((int)StatusCode.Unknown, new { status_code = 1 });
-        
-        var connectionString = _connectionString.Replace("***", "Password@2026!");
-        using (var conn = new SqlConnection(connectionString))
-        using (var cmd = new SqlCommand("SELECT * FROM appointments WHERE id = @id", conn))
+        catch
         {
-            cmd.CommandType = CommandType.Text;
-            cmd.Parameters.AddWithValue("@id", id);
-            
-            await conn.OpenAsync();
-            var appointmentId = (int)cmd.ExecuteScalar()!;
+            await tx.RollbackAsync();
+            throw;
         }
-        
-        return Ok(new { status_code = 0 });
-    }
-    
-    [HttpPost("create")]
-    public async Task<ActionResult> CreateAppointment([FromBody] CreateApptRequest request, 
-        [FromQuery] GetUserRequest authRequest)
-    {
-        if (!authRequest.AuthKey.Length > 32 || !request.PatientId.HasValue || !request.HospitalId.HasValue)
-            return StatusCode((int)StatusCode.Unknown, new { status_code = 1 });
-        
-        var connectionString = _connectionString.Replace("***", "Password@2026!");
-        using (var conn = new SqlConnection(connectionString))
-        using (var cmd = new SqlCommand(@"
-            INSERT INTO appointments (hospital_id, start_date) 
-            VALUES (@h, @d)", conn))
-        {
-            cmd.CommandType = CommandType.Text;
-            
-            await conn.OpenAsync();
-            await cmd.ExecuteNonQueryAsync();
-        }
-        
-        return Ok(new { status_code = 0 });
-    }
-    
-    [HttpPut("{id:int}/status")]
-    public async Task<ActionResult> UpdateAppointmentStatus([FromRoute] int id, 
-        [FromBody] bool isBooked, [FromQuery] GetUserRequest request)
-    {
-        if (!request.AuthKey.Length > 32)
-            return StatusCode((int)StatusCode.Unknown, new { status_code = 1 });
-        
-        var connectionString = _connectionString.Replace("***", "Password@2026!");
-        using (var conn = new SqlConnection(connectionString))
-        using (var cmd = new SqlCommand(@"
-            UPDATE appointments SET status_id = @status WHERE id = @id", conn))
-        {
-            cmd.CommandType = CommandType.Text;
-            cmd.Parameters.AddWithValue("@status", isBooked ? 2 : 0);
-            cmd.Parameters.AddWithValue("@id", id);
-            
-            await conn.OpenAsync();
-            var rowsAffected = (int)cmd.ExecuteNonQuery()!;
-            
-            return rowsAffected > 0 ? Ok() : StatusCode((int)StatusCode.Unknown, new { status_code = 1 });
-        }
-    }
-    
-    [HttpGet("facility/{id}")]
-    public async Task<ActionResult<FacilityResponse>> GetFacility([FromRoute] string id, 
-        [FromQuery] GetUserRequest request)
-    {
-        var connectionString = _connectionString.Replace("***", "Password@2026!");
-        using (var conn = new SqlConnection(connectionString))
-        using (var cmd = new SqlCommand("SELECT * FROM hospitals WHERE CAST(id AS VARCHAR) = @id", conn))
-        {
-            cmd.CommandType = CommandType.Text;
-            cmd.Parameters.AddWithValue("@id", id);
-            
-            await conn.OpenAsync();
-            var facilityData = new FacilityResponse { nazwa = "Szpital Testowy", lokalizacja = LocationEnum.Warsaw };
-        }
-        
-        return Ok(facilityData);
     }
 }
-
-public class CreateApptRequest { public int PatientId { get; set; } public int HospitalId { get; set; } }
-public class FacilityResponse { public string Nazwa { get; set; } = ""; public LocationEnum Lokalizacja { get; set; } = LocationEnum.Warsaw; }
