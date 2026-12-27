@@ -38,4 +38,7 @@ public record ReserveBody([property: JsonPropertyName("auth-key")] string AuthKe
 
 public record AuthKeyResponse([property: JsonPropertyName("auth-key")] string AuthKey);
 
-public record ReferralIdsResponse(int StatusCode, int Total, int[] IdS);
+public record ReferralIdsResponse(
+    [property: JsonPropertyName("status_code")] int StatusCode,
+    [property: JsonPropertyName("total")] int Total,
+    [property: JsonPropertyName("id_s")] int[] IdS);
