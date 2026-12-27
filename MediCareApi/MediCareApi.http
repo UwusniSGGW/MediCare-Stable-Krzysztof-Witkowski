@@ -1,0 +1,6 @@
+@MediCareApi_HostAddress = http://localhost:5102
+
+GET {{MediCareApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
