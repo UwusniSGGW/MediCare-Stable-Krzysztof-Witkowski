@@ -21,7 +21,7 @@ SELECT d.hospital_id, d.specialty_id, d.id,
        ((CURRENT_DATE + offs.day) + offs.h::time) AS start_date,
        (SELECT id FROM statuses WHERE name = 'available')
 FROM doctors d
-CROSS JOIN (VALUES (1, '09:00'),(2, '10:00'),(3, '11:00'),(4, '12:00'),(5, '13:00'),(6, '14:00'),(7, '15:00'),(8, '08:00'),(9, '09:00'),(10, '10:00'),(11, '11:00'),(12, '12:00')) AS offs(day, h)
+CROSS JOIN (VALUES (1, '09:00'::time),(2, '10:00'::time),(3, '11:00'::time),(4, '12:00'::time),(5, '13:00'::time),(6, '14:00'::time),(7, '15:00'::time),(8, '08:00'::time),(9, '09:00'::time),(10, '10:00'::time),(11, '11:00'::time),(12, '12:00'::time)) AS offs(day, h)
 ORDER BY 4;
 INSERT INTO referrals (patient_id, specialty_id, number, issue_date) VALUES
 ((SELECT id FROM users WHERE login='lenny'), 1, 'kar123456', CURRENT_DATE - 7),
