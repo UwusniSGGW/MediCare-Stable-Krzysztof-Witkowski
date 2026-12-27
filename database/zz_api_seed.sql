@@ -18,7 +18,7 @@ INSERT INTO doctors (name, surname, specialty_id, hospital_id) VALUES
 
 INSERT INTO appointments (hospital_id, specialty_id, doctor_id, start_date, status_id)
 SELECT d.hospital_id, d.specialty_id, d.id,
-       (CURRENT_DATE + offs.day + time offs.h) AS start_date,
+       ((CURRENT_DATE + offs.day) + offs.h::time) AS start_date,
        (SELECT id FROM statuses WHERE name = 'available')
 FROM doctors d
 CROSS JOIN (VALUES (1, '09:00'),(2, '10:00'),(3, '11:00'),(4, '12:00'),(5, '13:00'),(6, '14:00'),(7, '15:00'),(8, '08:00'),(9, '09:00'),(10, '10:00'),(11, '11:00'),(12, '12:00')) AS offs(day, h)
