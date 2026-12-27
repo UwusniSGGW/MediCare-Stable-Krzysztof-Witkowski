@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediCare — dokumentacja API</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+    .metoda {
+        display: inline-block; padding: 2px 10px; border-radius: var(--promien);
+        font-weight: bold; font-size: 0.85em; color: #fff; margin-right: 8px;
+    }
+    .get  { background: #1565c0; }
+    .post { background: var(--kolor-glowny); }
+    .put  { background: #ef6c00; }
+    .endpoint {
+        background: #fff; border: 1px solid #ddd; border-radius: var(--promien);
+        padding: var(--odstep); margin: var(--odstep) 0;
+    }
+    .endpoint h3 { margin-top: 0; }
+    .sciezka { font-family: monospace; background: #eee; padding: 2px 6px; border-radius: 4px; }
+    .endpoint table { border-collapse: collapse; width: 100%; font-size: 0.9em; margin: 8px 0; }
+    .endpoint td, .endpoint th { border: 1px solid #ddd; padding: 4px 8px; text-align: left; }
+    .endpoint th { background: #f0f0f0; }
+    .endpoint textarea, .endpoint pre {
+        width: 100%; box-sizing: border-box; font-family: monospace; font-size: 0.85em;
+        border: 1px solid #ccc; border-radius: 4px; padding: 8px; white-space: pre-wrap;
+    }
+    .endpoint textarea { min-height: 70px; }
+    .endpoint pre { min-height: 20px; background: #263238; color: #aed581; max-height: 300px; overflow: auto; }
+    .endpoint button {
+        background: var(--kolor-glowny); color: #fff; border: none;
+        padding: 8px 16px; border-radius: var(--promien); cursor: pointer; margin-top: 6px;
+    }
+    .endpoint button:disabled { background: #aaa; cursor: wait; }
+    #sesja {
+        background: #fff; border: 2px solid var(--kolor-glowny); border-radius: var(--promien);
+        padding: var(--odstep); margin: var(--odstep) 0;
+    }
+    #sesja input { padding: 8px; margin: 2px 4px 2px 0; border: 1px solid #ccc; border-radius: 4px; }
+    #sesja .status { font-weight: bold; }
+    .info {
+        background: #e8f5e9; border-left: 4px solid var(--kolor-glowny);
+        padding: 10px 14px; border-radius: 4px; margin: var(--odstep) 0;
+    }
+    .warn {
+        background: #fff3e0; border-left: 4px solid #ef6c00;
+        padding: 10px 14px; border-radius: 4px; margin: var(--odstep) 0;
+    }
+    code { background: #eee; padding: 1px 5px; border-radius: 3px; }
+    .krok li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+    <p><a href="index.html">&larr; Strona główna</a></p>
+    <h1>MediCare — dokumentacja API</h1>
+    <p>
+        Strona dla zespołu frontendu: co robi każdy endpoint, jakie przyjmuje dane
+        i jak go wywołać. Każda karta ma przycisk <strong>Wykonaj</strong> — wysyła
+        prawdziwe żądanie do działającego backendu i pokazuje odpowiedź. Możesz tu
+        przetestować cały przepływ bez pisania ani linijki kodu.
+    </p>
+
+    <div class="info">
+        <strong>Podstawa:</strong> wszystkie ścieżki są względne (<code>/api/...</code>),
+        nginx proxuje je do backendu. Żadnego CORS, żadnego hosta w kodzie.
+        Na stronie dołączamy <code>js/api.js</code> — ma gotowe funkcje dla każdego
+        endpointu i sam dba o <code>auth-key</code>.
+    </div>
+
+    <h2 id="sesja-naglowek">Sesja testowa</h2>
+    <div id="sesja">
+        <p>
+            Endpointy poza loginem/rejestracją wymagają <code>auth-key</code> —
+            klucza sesji, który dostajesz po zalogowaniu. Zaloguj się testowym
+            kontem, a przyciski „Wykonaj” na stronie użyją go automatycznie.
+        </p>
+        <p class="status" id="sesja-status">Nie zalogowany</p>
+        <input type="text" id="sesja-login" placeholder="login (np. lenny)">
+        <input type="password" id="sesja-haslo" placeholder="hasło (test1234)">
+        <button id="sesja-zaloguj" class="przycisk" style="border:none; cursor:pointer;">Zaloguj</button>
+        <button id="sesja-wyloguj" style="cursor:pointer;">Wyloguj</button>
+        <p style="font-size:0.85em; color:#666; margin-bottom:0;">
+            Konta testowe: <code>lenny</code>, <code>maria</code>, <code>janek</code> — hasło
+            <code>test1234</code>. Zalogować można się też e-mailem
+            (<code>maria@example.com</code>).
+        </p>
+    </div>
+
+    <h2>Kody odpowiedzi</h2>
+    <div class="endpoint">
+        <p>Każda odpowiedź to JSON z polem <code>status_code</code>. HTTP to prawie zawsze 200 —
+           o błędzie decyduje <em>treść</em>, nie status HTTP:</p>
+        <table>
+            <tr><th>status_code</th><th>znaczenie</th></tr>
+            <tr><td>0</td><td>OK — operacja się udała</td></tr>
+            <tr><td>1</td><td>błąd walidacji (np. zły PESEL, za krótkie hasło) — patrz <code>message</code></td></tr>
+            <tr><td>2</td><td>nieprawidłowy lub wygasły <code>auth-key</code> → wyloguj użytkownika w UI</td></tr>
+            <tr><td>3</td><td>konflikt (e-mail/login/PESEL zajęty, termin już zajęty, skierowanie wykorzystane)</td></tr>
+            <tr><td>4</td><td>nie znaleziono (brak takiego id / skierowania)</td></tr>
+        </table>
+        <p style="margin-bottom:0;">Wyjątek: <code>POST /api/auth/login</code> przy złych danych
+           zwraca <em>pustą odpowiedź</em> (i tak traktuj jako <code>null</code>).</p>
+    </div>
+
+    <h2>Autoryzacja</h2>
+
+    <div class="endpoint">
+        <h3><span class="metoda post">POST</span><span class="sciezka">/api/auth/login</span></h3>
+        <p>Logowanie loginem <strong>lub</strong> e-mailem. W odpowiedzi klucz sesji:
+           32 znaki hex, ważny 7 dni. Zapisz go (api.js robi to w localStorage)
+           i wysyłaj w polu <code>auth-key</code> każdego kolejnego żądania.</p>
+        <table>
+            <tr><th>pole</th><th>typ</th><th>uwagi</th></tr>
+            <tr><td>login</td><td>string</td><td>login albo e-mail</td></tr>
+            <tr><td>haslo</td><td>string</td><td></td></tr>
+        </table>
+        <textarea id="b-login">{ "login": "lenny", "haslo": "test1234" }</textarea>
+        <button data-wykonaj data-metoda="POST" data-sciezka="/api/auth/login" data-body="b-login" data-wyjscie="o-login" data-czysty="tak">Wykonaj</button>
+        <pre id="o-login">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>const key = await apiLogin('lenny', 'test1234');</code> (null = złe dane)</p>
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda post">POST</span><span class="sciezka">/api/auth/register</span></h3>
+        <p>Rejestracja konta. PESEL walidowany sumą kontrolną, hasło min. 8 znaków,
+           e-mail/login/PESEL muszą być unikalne (inaczej status_code 3).</p>
+        <table>
+            <tr><th>pole</th><th>typ</th><th>uwagi</th></tr>
+            <tr><td>imie, nazwisko</td><td>string</td><td>wymagane</td></tr>
+            <tr><td>email</td><td>string</td><td>unikalny</td></tr>
+            <tr><td>pesel</td><td>string</td><td>11 cyfr, suma kontrolna sprawdzana</td></tr>
+            <tr><td>data_ur</td><td>string</td><td>format <code>RRRR-MM-DD</code></td></tr>
+            <tr><td>tel</td><td>string</td><td></td></tr>
+            <tr><td>haslo</td><td>string</td><td>min. 8 znaków</td></tr>
+            <tr><td>login</td><td>string</td><td>min. 3 znaki, unikalny</td></tr>
+        </table>
+        <textarea id="b-register">{ "imie": "Anna", "nazwisko": "Testowa", "email": "anna@example.com",
+  "pesel": "05290837891", "data_ur": "2005-09-08", "tel": "500400300",
+  "haslo": "bardzodobrehaslo", "login": "anna" }</textarea>
+        <button data-wykonaj data-metoda="POST" data-sciezka="/api/auth/register" data-body="b-register" data-wyjscie="o-register">Wykonaj</button>
+        <pre id="o-register">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiRejestracja(dane);</code> — status_code 0 = utworzono</p>
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda put">PUT</span><span class="sciezka">/api/auth/edit</span></h3>
+        <p>Edycja własnych danych. <code>haslo</code> i <code>pesel</code> są opcjonalne
+           (puste = bez zmiany). Wymaga <code>auth-key</code>.</p>
+        <textarea id="b-edit">{ "imie": "Lenny", "nazwisko": "Kowalski", "email": "lenny@example.com",
+  "data_ur": "1998-04-12", "tel": "600100200", "login": "lenny" }</textarea>
+        <button data-wykonaj data-metoda="PUT" data-sciezka="/api/auth/edit" data-body="b-edit" data-wyjscie="o-edit">Wykonaj</button>
+        <pre id="o-edit">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiEdycjaDanych(dane);</code></p>
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda post">POST</span><span class="sciezka">/api/auth/logout</span></h3>
+        <p>Wylogowanie — kasuje klucz sesji na serwerze. Po tym odpowiedzi będą status_code 2.</p>
+        <textarea id="b-logout">{ }</textarea>
+        <button data-wykonaj data-metoda="POST" data-sciezka="/api/auth/logout" data-body="b-logout" data-wyjscie="o-logout">Wykonaj</button>
+        <pre id="o-logout">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiWyloguj();</code> — czyści też lokalną sesję</p>
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda get">GET</span><span class="sciezka">/api/auth/me</span></h3>
+        <p>Dane zalogowanego użytkownika (bez hasła — nigdy go nie wysyłamy do przeglądarki).
+           GET nie ma body: <code>auth-key</code> idzie w query stringu.</p>
+        <textarea id="b-me">?auth-key=...</textarea>
+        <button data-wykonaj data-metoda="GET" data-sciezka="/api/auth/me" data-body="b-me" data-wyjscie="o-me" data-query="tak">Wykonaj</button>
+        <pre id="o-me">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiPobierzDaneUzytkownika();</code> → { login, imie, nazwisko, email, pesel, data_ur, tel }</p>
+    </div>
+
+    <h2>Skierowania</h2>
+
+    <div class="warn">
+        <strong>Numer skierowania</strong> = 3 litery specjalizacji + min. 6 znaków.
+        Prefiksy: <code>kar</code> (kardiologia), <code>ort</code> (ortopedia),
+        <code>neu</code> (neurologia), <code>der</code> (dermatologia), <code>oku</code> (okulista).
+        Przykłady z seeda dla konta <code>lenny</code>: <code>kar123456</code>, <code>der765432</code>.
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda post">POST</span><span class="sciezka">/api/referrals</span></h3>
+        <p>Rejestracja skierowania po numerze. Specjalizacja jest ustalana z prefiksu numeru.
+           To <strong>nie rezerwuje terminu</strong> — dopiero search + reserve.</p>
+        <table>
+            <tr><th>pole</th><th>typ</th><th>uwagi</th></tr>
+            <tr><td>nr_skier</td><td>string</td><td>np. <code>oku123456</code></td></tr>
+        </table>
+        <textarea id="b-ref-reg">{ "nr_skier": "oku123456" }</textarea>
+        <button data-wykonaj data-metoda="POST" data-sciezka="/api/referrals" data-body="b-ref-reg" data-wyjscie="o-ref-reg">Wykonaj</button>
+        <pre id="o-ref-reg">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiRejestracjaSkierowania('oku123456');</code></p>
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda get">GET</span><span class="sciezka">/api/referrals</span></h3>
+        <p>Lista id skierowań zalogowanego pacjenta. Stronicowanie:
+           <code>page</code> od 0, <code>count</code> 1-100. Pole <code>total</code>
+           mówi, kiedy skończyć stronicować.</p>
+        <textarea id="b-ref-list">page=0&amp;count=20</textarea>
+        <button data-wykonaj data-metoda="GET" data-sciezka="/api/referrals" data-body="b-ref-list" data-wyjscie="o-ref-list" data-query="tak">Wykonaj</button>
+        <pre id="o-ref-list">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiSkierowania(0, 20);</code> → { status_code, total, id_s: [1,2,3] }</p>
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda get">GET</span><span class="sciezka">/api/referrals/{id}</span></h3>
+        <p>Szczegóły jednego skierowania (musi należeć do zalogowanego pacjenta).</p>
+        <textarea id="b-ref-get">1</textarea>
+        <button data-wykonaj data-metoda="GET" data-sciezka="/api/referrals/" data-body="b-ref-get" data-wyjscie="o-ref-get" data-sufiks="tak">Wykonaj</button>
+        <pre id="o-ref-get">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiSkierowanie(1);</code> → { status_code, data: { id, number, specjalizacja, data_wystawienia, wykorzystane } }</p>
+    </div>
+
+    <h2>Terminy</h2>
+
+    <div class="endpoint">
+        <h3><span class="metoda get">GET</span><span class="sciezka">/api/appointments/search</span></h3>
+        <p>Wolne terminy, posortowane od najbliższych. Wszystkie filtry opcjonalne,
+           można łączyć:</p>
+        <table>
+            <tr><th>parametr</th><th>typ</th><th>uwagi</th></tr>
+            <tr><td>lokalizacja</td><td>string</td><td>dzielnica/miasto, dopasowanie cząstkowe (np. <code>Wola</code>)</td></tr>
+            <tr><td>data_od, data_do</td><td>string</td><td><code>RRRR-MM-DD</code>; domyślnie najbliższe 30 dni</td></tr>
+            <tr><td>nr_skier</td><td>string</td><td>filtr po specjalizacji skierowania (prefiks)</td></tr>
+        </table>
+        <textarea id="b-search">nr_skier=oku123456&amp;data_od=2027-01-01&amp;data_do=2027-02-01</textarea>
+        <button data-wykonaj data-metoda="GET" data-sciezka="/api/appointments/search" data-body="b-search" data-wyjscie="o-search" data-query="tak">Wykonaj</button>
+        <pre id="o-search">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiSzukajTerminow({ nr_skier: 'oku123456' });</code>
+        → { status_code, terminy: [{ id, placowka, adres, lokalizacja, specjalizacja, lekarz, termin }] }</p>
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda post">POST</span><span class="sciezka">/api/appointments/reserve</span></h3>
+        <p>Rezerwacja terminu z wyników wyszukiwania. Wymaga zarejestrowanego,
+           niewykorzystanego skierowania o pasującej specjalizacji. Serwer
+           transakcyjnie blokuje podwójną rezerwację (status available → booked),
+           więc dwóch pacjentów nie weźmie tego samego terminu.</p>
+        <table>
+            <tr><th>pole</th><th>typ</th><th>uwagi</th></tr>
+            <tr><td>slot_id</td><td>int</td><td>id z wyników wyszukiwania</td></tr>
+            <tr><td>nr_skier</td><td>string</td><td>zarejestrowane wcześniej skierowanie</td></tr>
+        </table>
+        <textarea id="b-reserve">{ "slot_id": 2, "nr_skier": "kar123456" }</textarea>
+        <button data-wykonaj data-metoda="POST" data-sciezka="/api/appointments/reserve" data-body="b-reserve" data-wyjscie="o-reserve">Wykonaj</button>
+        <pre id="o-reserve">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiRezerwujTermin(slotId, 'kar123456');</code> — status_code 3 = zajęty/wykorzystane</p>
+    </div>
+
+    <h2>Placówki i lekarze</h2>
+
+    <div class="endpoint">
+        <h3><span class="metoda get">GET</span><span class="sciezka">/api/facilities/{id}</span></h3>
+        <p>Dane placówki (szpitala). Id bierzesz z wyników wyszukiwania/terminów.</p>
+        <textarea id="b-fac">1</textarea>
+        <button data-wykonaj data-metoda="GET" data-sciezka="/api/facilities/" data-body="b-fac" data-wyjscie="o-fac" data-sufiks="tak">Wykonaj</button>
+        <pre id="o-fac">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiPlacowka(1);</code> → data: { id, nazwa, adres, lokalizacja }</p>
+    </div>
+
+    <div class="endpoint">
+        <h3><span class="metoda get">GET</span><span class="sciezka">/api/doctors/{id}</span></h3>
+        <p>Dane lekarza: imię, nazwisko, specjalizacja i placówka (jeden lekarz =
+           jedna specjalizacja i jeden szpital, wg zasad kursu).</p>
+        <textarea id="b-doc">1</textarea>
+        <button data-wykonaj data-metoda="GET" data-sciezka="/api/doctors/" data-body="b-doc" data-wyjscie="o-doc" data-sufiks="tak">Wykonaj</button>
+        <pre id="o-doc">—</pre>
+        <p style="margin-bottom:0; font-size:0.85em;">JS: <code>await apiLekarz(1);</code></p>
+    </div>
+
+    <h2>Typowy przepływ (to robią Wasze widoki)</h2>
+    <div class="endpoint">
+        <ol class="krok">
+            <li><strong>rejestracja.html</strong> → <code>POST /api/auth/register</code> → status_code 0</li>
+            <li><strong>logowanie.html</strong> → <code>POST /api/auth/login</code> → zapisz auth-key</li>
+            <li><strong>panel.html</strong> → <code>GET /api/auth/me</code> (dane osobowe) + <code>GET /api/referrals</code> (lista skierowań)</li>
+            <li><strong>skierowanie.html</strong> → <code>POST /api/referrals</code> z numerem</li>
+            <li><strong>wyszukiwanie.html</strong> → <code>GET /api/appointments/search</code> (lokalizacja + daty + nr skierowania)</li>
+            <li><strong>terminy.html</strong> → klik na termin → <code>POST /api/appointments/reserve</code></li>
+            <li>status_code 2 gdziekolwiek → sesja wygasła → wróć do logowania</li>
+        </ol>
+    </div>
+
+    <p style="color:#666; font-size:0.85em;">
+        Strona żyje na branchu <code>frontend</code>. Backend: MediCareApi/ (C#, PostgreSQL),
+        umowa bazowana na IO.md Krzyśka + rozszerzenia. Pytania → Lenny.
+    </p>
+</main>
+
+<script src="js/api.js"></script>
+<script>
+'use strict';
+
+// --- sesja testowa ---
+function odswiezSesje() {
+    const el = document.getElementById('sesja-status');
+    const key = pobierzAuthKey();
+    el.textContent = key ? ('Zalogowany — auth-key: ' + key.slice(0, 8) + '...')
+                         : 'Nie zalogowany (zaloguj się wyżej albo przyciskiem w karcie login)';
+    el.style.color = key ? 'var(--kolor-glowny)' : 'var(--kolor-bledu)';
+}
+
+document.getElementById('sesja-zaloguj').addEventListener('click', async () => {
+    const login = document.getElementById('sesja-login').value.trim();
+    const haslo = document.getElementById('sesja-haslo').value;
+    const key = await apiLogin(login, haslo);
+    odswiezSesje();
+    if (!key) document.getElementById('sesja-status').textContent = 'Złe dane logowania';
+});
+
+document.getElementById('sesja-wyloguj').addEventListener('click', async () => {
+    await apiWyloguj();
+    odswiezSesje();
+});
+
+// --- uniwersalny "Wykonaj" ---
+document.querySelectorAll('button[data-wykonaj]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+        const metoda = btn.dataset.metoda;
+        let sciezka = btn.dataset.sciezka;
+        const surowe = document.getElementById(btn.dataset.body).value.trim();
+        const out = document.getElementById(btn.dataset.wyjscie);
+        btn.disabled = true;
+        out.textContent = 'ładowanie...';
+        try {
+            let res;
+            if (btn.dataset.query === 'tak') {
+                // GET: surowe = query string / parametry
+                const qs = new URLSearchParams();
+                surowe.replace(/^\?/, '').split('&').forEach(p => {
+                    if (!p) return;
+                    const [k, v] = p.split('=');
+                    if (k === 'auth-key' && pobierzAuthKey()) qs.set('auth-key', pobierzAuthKey());
+                    else if (v !== undefined) qs.set(k, v);
+                    else qs.set(k, '');   // sama wartość = id w ścieżce albo auth-key
+                });
+                res = await fetch(sciezka + '?' + qs);
+            } else if (btn.dataset.sufiks === 'tak') {
+                // {id} w ścieżce
+                res = await fetch(sciezka + encodeURIComponent(surowe) + '?auth-key=' + pobierzAuthKey());
+            } else {
+                // POST/PUT z JSON body
+                let body;
+                try { body = JSON.parse(surowe); }
+                catch (e) { throw new Error('Niepoprawny JSON: ' + e.message); }
+                if (pobierzAuthKey()) body['auth-key'] = pobierzAuthKey();
+                res = await fetch(sciezka, {
+                    method: metoda,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+            }
+            const tekst = await res.text();
+            let wynik;
+            try { wynik = tekst ? JSON.parse(tekst) : '(pusta odpowiedź — traktuj jak null)'; }
+            catch (e) { wynik = tekst; }
+            if (btn.dataset.czysty === 'tak' && wynik && wynik['auth-key']) {
+                zapiszAuthKey(wynik['auth-key']);   // karta login loguje nas na serio
+                odswiezSesje();
+            }
+            out.textContent = 'HTTP ' + res.status + '\n' + JSON.stringify(wynik, null, 2);
+        } catch (err) {
+            out.textContent = 'BŁĄD: ' + err.message;
+        } finally {
+            btn.disabled = false;
+        }
+    });
+});
+
+odswiezSesje();
+</script>
+</body>
+</html>
