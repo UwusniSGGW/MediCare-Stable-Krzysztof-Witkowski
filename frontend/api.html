@@ -340,6 +340,7 @@ document.querySelectorAll('button[data-wykonaj]').forEach(btn => {
                     else if (v !== undefined) qs.set(k, v);
                     else qs.set(k, '');   // sama wartość = id w ścieżce albo auth-key
                 });
+                if (pobierzAuthKey() && !qs.has('auth-key')) qs.set('auth-key', pobierzAuthKey());
                 res = await fetch(sciezka + '?' + qs);
             } else if (btn.dataset.sufiks === 'tak') {
                 // {id} w ścieżce
