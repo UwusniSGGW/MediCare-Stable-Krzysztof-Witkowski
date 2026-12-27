@@ -1,36 +1,11 @@
-FROM python:3.12-slim-bookworm AS base
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY MediCareApi/ ./MediCareApi/
+RUN dotnet publish MediCareApi -c Release -o /app/publish
 
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev \
-    libjpeg8-dev \
-    libfreetype6-dev \
-    libssl-dev \
-    postgresql-client \
-    && rm -rf /var/lib/apt/lists/*
-
-FROM base AS app-builder
-
-COPY MediCareApi/requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY MediCareApi .
-
-FROM base AS final
-
-RUN apt-get update && apt-get install -y libpq-dev \
-    libjpeg8-dev \
-    libfreetype6-dev \
-    libssl-dev \
-    postgresql-client \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=app-builder /usr/bin/pip pip
-COPY --from=app-builder /app/MediCareApi/requirements.txt .
-
-RUN pip install --no-cache-dir -r requirements.txt
-
-WORKDIR /app/MediCareApi
-
-CMD ["dotnet", "run"]
+COPY --from=build /app/publish .
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "MediCareApi.dll"]
