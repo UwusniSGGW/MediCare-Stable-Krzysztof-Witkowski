@@ -7,16 +7,32 @@ namespace MediCareApi.Models;
 public record LoginRequest(string Login, string Haslo);
 
 public record RegisterRequest(
-    string Imie, string Nazwisko, string Email, string Pesel,
-    string DataUr, string Tel, string Haslo, string Login);
+    [property: JsonPropertyName("imie")] string Imie,
+    [property: JsonPropertyName("nazwisko")] string Nazwisko,
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("pesel")] string Pesel,
+    [property: JsonPropertyName("data_ur")] string DataUr,
+    [property: JsonPropertyName("tel")] string Tel,
+    [property: JsonPropertyName("haslo")] string Haslo,
+    [property: JsonPropertyName("login")] string Login);
 
 public record EditRequest(
-    string AuthKey, string Imie, string Nazwisko, string Email, string Pesel,
-    string DataUr, string Tel, string? Haslo, string Login);
+    [property: JsonPropertyName("auth-key")] string AuthKey,
+    [property: JsonPropertyName("imie")] string Imie,
+    [property: JsonPropertyName("nazwisko")] string Nazwisko,
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("pesel")] string? Pesel,
+    [property: JsonPropertyName("data_ur")] string DataUr,
+    [property: JsonPropertyName("tel")] string Tel,
+    [property: JsonPropertyName("haslo")] string? Haslo,
+    [property: JsonPropertyName("login")] string Login);
 
-public record AuthKeyBody(string AuthKey);
-public record ReferralRegisterBody(string AuthKey, string NrSkier);
-public record ReserveBody(string AuthKey, int SlotId, string NrSkier);
+public record AuthKeyBody([property: JsonPropertyName("auth-key")] string AuthKey);
+public record ReferralRegisterBody([property: JsonPropertyName("auth-key")] string AuthKey,
+                                   [property: JsonPropertyName("nr_skier")] string NrSkier);
+public record ReserveBody([property: JsonPropertyName("auth-key")] string AuthKey,
+                          [property: JsonPropertyName("slot_id")] int SlotId,
+                          [property: JsonPropertyName("nr_skier")] string NrSkier);
 
 // --- odpowiedzi ---
 

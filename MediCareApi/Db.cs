@@ -6,9 +6,24 @@ namespace MediCareApi;
 /// <summary>Połączenie z bazą, hasła, auth-key, walidacja PESEL.</summary>
 public static class Db
 {
-    public static string ConnectionString =>
-        Environment.GetEnvironmentVariable("DATABASE_URL")
-        ?? throw new InvalidOperationException("DATABASE_URL nie jest ustawione");
+    public static string ConnectionString
+    {
+        get
+        {
+            var raw = Environment.GetEnvironmentVariable("DATABASE_URL")
+                ?? throw new InvalidOperationException("DATABASE_URL nie jest ustawione");
+            // compose podaje URL (postgresql://user:pass@db:5432/baza) — Npgsql chce format key=value
+            if (raw.StartsWith("postgres://") || raw.StartsWith("postgresql://"))
+            {
+                var uri = new Uri(raw);
+                var creds = uri.UserInfo.Split(':');
+                return $"Host={uri.Host};Port={uri.Port};Username={creds[0]};" +
+                       $"Password={(creds.Length > 1 ? Uri.UnescapeDataString(creds[1]) : "")};" +
+                       $"Database={uri.AbsolutePath.TrimStart('/')}";
+            }
+            return raw;
+        }
+    }
 
     public static async Task<NpgsqlConnection> OpenAsync()
     {
