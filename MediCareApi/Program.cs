@@ -4,7 +4,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Configure database connection (will be provided via environment variable)
 string connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") 
-    ?? "postgresql://szpital_user:medicare123@db:5432/szpital_db";
+    ?? "";
 
 var app = builder.Build();
 
