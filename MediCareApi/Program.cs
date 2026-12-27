@@ -1,4 +1,3 @@
-using MedirCareApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
