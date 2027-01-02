@@ -3,19 +3,63 @@
 <head>
 <meta charset="utf-8">
 <title>MediCare - Panel użytkownika</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
 <nav id="nawigacja" class="nawigacja"></nav>
+
 <main>
-<h1>Panel użytkownika</h1>
-<p>Tu będzie panel użytkownika: dane logowania, dane personalne i skierowania.</p>
-<ul>
-<li><a href="skierowanie.html" class="przycisk">Dodaj skierowanie</a></li>
-<li><a href="wyszukiwanie.html" class="przycisk">Szukaj terminów</a></li>
-</ul>
-<p><a href="../index.html">Wyloguj (wróć na stronę główną)</a></p>
+    <h1>Panel użytkownika</h1>
+    <p>Zarządzaj swoimi danymi i skierowaniami.</p>
+    <p id="panel-komunikat" role="status"></p>
+
+    <div class="panel-uzytkownika">
+
+        <section class="panel-kolumna">
+            <h2>Dane logowania</h2>
+
+            <p>Login: <span id="panel-login">—</span></p>
+            <p>E-mail: <span id="panel-email">—</span></p>
+        </section>
+
+        <section class="panel-kolumna">
+            <h2>Dane personalne</h2>
+
+            <p>Imię: <span id="panel-imie">—</span></p>
+            <p>Nazwisko: <span id="panel-nazwisko">—</span></p>
+            <p>PESEL: <span id="panel-pesel">—</span></p>
+            <p>Data urodzenia: <span id="panel-data-ur">—</span></p>
+            <p>Telefon: <span id="panel-tel">—</span></p>
+        </section>
+
+        <section class="panel-kolumna">
+            <h2>Skierowania</h2>
+
+            <div id="panel-skierowania">
+                <p>Ładowanie skierowań...</p>
+            </div>
+
+            <a href="skierowanie.html" class="przycisk">
+                Dodaj skierowanie
+            </a>
+
+            <a href="wyszukiwanie.html" class="przycisk">
+                Szukaj terminów
+            </a>
+        </section>
+
+    </div>
+
+    <p>
+        <a href="../index.html" id="panel-wyloguj">
+            Wyloguj się
+        </a>
+    </p>
 </main>
+
+<script src="../js/api.js"></script>
 <script src="../js/wspolne.js"></script>
+<script src="../js/panel.js"></script>
 </body>
 </html>

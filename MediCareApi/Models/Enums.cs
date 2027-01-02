@@ -9,11 +9,3 @@ public enum StatusCode
     Conflict = 3,
     NotFound = 4,
 }
-
-// Enum: Location Enum
-public enum LocationEnum : uint
-{
-    Warsaw = 0,
-    Radom = 1,
-    Sosnowiec = 2
-}
